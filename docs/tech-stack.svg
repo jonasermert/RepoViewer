@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="520" viewBox="0 0 1200 520" role="img" aria-labelledby="title description">
+  <title id="title">RepoViewer · Tech Stack</title>
+  <desc id="description">Material, AutoRoute, WebView, Shimmer, Flutter Hooks, Riverpod, Freezed, Dio, Flutter, Dart, OAuth 2.0, GitHub API, Sembast, Secure Storage, build_runner, GitHub Actions, Makefile</desc>
+  <rect width="1200" height="520" rx="24" fill="#ffffff"/>
+  <g fill="none" stroke="#159B91" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M75 100v48m0-14c0-20 44-6 44-35"/>
+    <circle cx="75" cy="90" r="9"/>
+    <circle cx="75" cy="158" r="9"/>
+    <circle cx="119" cy="90" r="9"/>
+    <path d="m1103 83 12 25 28 4-20 20 5 28-25-13-25 13 5-28-20-20 28-4Z"/>
+  </g>
+  <g text-anchor="middle" font-family="Inter, Arial, sans-serif" font-weight="700">
+    <text x="268" y="66" fill="#153F75" font-size="34" textLength="130" lengthAdjust="spacingAndGlyphs">Material</text>
+    <text x="479.5" y="66" fill="#1469B4" font-size="44" textLength="213" lengthAdjust="spacingAndGlyphs">AutoRoute</text>
+    <text x="717" y="66" fill="#153F75" font-size="40" textLength="182" lengthAdjust="spacingAndGlyphs">WebView</text>
+    <text x="922.5" y="66" fill="#1469B4" font-size="34" textLength="149" lengthAdjust="spacingAndGlyphs">Shimmer</text>
+    <text x="296" y="151" fill="#153F75" font-size="39" textLength="245" lengthAdjust="spacingAndGlyphs">Flutter Hooks</text>
+    <text x="633" y="151" fill="#1469B4" font-size="79" textLength="349" lengthAdjust="spacingAndGlyphs">Riverpod</text>
+    <text x="937" y="151" fill="#153F75" font-size="47" textLength="179" lengthAdjust="spacingAndGlyphs">Freezed</text>
+    <text x="121" y="286" fill="#087D76" font-size="68" textLength="109" lengthAdjust="spacingAndGlyphs">Dio</text>
+    <text x="419.5" y="286" fill="#153F75" font-size="138" textLength="408" lengthAdjust="spacingAndGlyphs">Flutter</text>
+    <text x="780.5" y="286" fill="#1469B4" font-size="115" textLength="234" lengthAdjust="spacingAndGlyphs">Dart</text>
+    <text x="1035.5" y="286" fill="#087D76" font-size="43" textLength="196" lengthAdjust="spacingAndGlyphs">OAuth 2.0</text>
+    <text x="268" y="378" fill="#087D76" font-size="53" textLength="264" lengthAdjust="spacingAndGlyphs">GitHub API</text>
+    <text x="595" y="378" fill="#065C58" font-size="77" textLength="310" lengthAdjust="spacingAndGlyphs">Sembast</text>
+    <text x="927" y="378" fill="#087D76" font-size="38" textLength="274" lengthAdjust="spacingAndGlyphs">Secure Storage</text>
+    <text x="310" y="462" fill="#B85214" font-size="38" textLength="233" lengthAdjust="spacingAndGlyphs">build_runner</text>
+    <text x="638" y="462" fill="#9F420C" font-size="48" textLength="343" lengthAdjust="spacingAndGlyphs">GitHub Actions</text>
+    <text x="928" y="462" fill="#B85214" font-size="38" textLength="157" lengthAdjust="spacingAndGlyphs">Makefile</text>
+  </g>
+</svg>
