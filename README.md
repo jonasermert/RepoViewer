@@ -2,9 +2,9 @@
 
 ## Inhaltsverzeichnis
 
-**[Deutsch](#deutsch)** · [Rundgang in zwei Minuten](#rundgang-in-zwei-minuten) · [Screenshots](#screenshots-der-anmeldung) · [Build-Hürden](#bekannte-build-hürden)
+**[Deutsch](#deutsch)** · [Rundgang in zwei Minuten](#rundgang-in-zwei-minuten) · [Screenshots](#screenshots-der-anmeldung) · [Build-Hürden](#bekannte-build-hürden) · [Testfälle](#testfälle-und-ergebnisse)
 
-**[English](#english)** · [Two-minute tour](#two-minute-tour) · [Screenshots](#sign-in-screenshots) · [Build blockers](#known-build-blockers)
+**[English](#english)** · [Two-minute tour](#two-minute-tour) · [Screenshots](#sign-in-screenshots) · [Build blockers](#known-build-blockers) · [Test cases](#test-cases-and-results)
 
 <details open>
 <summary><strong>Deutsch · Kapitelübersicht</strong></summary>
@@ -34,6 +34,12 @@
    - [Lokale Daten und Cache](#lokale-daten-und-cache)
    - [Architektur und UML](#architektur-und-uml)
    - [Wichtige Codefragmente](#wichtige-codefragmente)
+
+6. **Qualität und Projektverlauf**
+   - [Projektverlauf](#projektverlauf)
+   - [Testfälle und Ergebnisse](#testfälle-und-ergebnisse)
+   - [Lokal prüfen](#lokal-prüfen)
+   - [Herkunft und Lizenz](#herkunft-und-lizenz)
 
 </details>
 
@@ -65,6 +71,12 @@
    - [Local data and cache](#local-data-and-cache)
    - [Architecture and UML](#architecture-and-uml)
    - [Key code excerpts](#key-code-excerpts)
+
+6. **Quality and project history**
+   - [Project history](#project-history)
+   - [Test cases and results](#test-cases-and-results)
+   - [Run local checks](#run-local-checks)
+   - [Credits and license](#credits-and-license)
 
 </details>
 
@@ -117,7 +129,7 @@ Die [Listenzeile](lib/github/repos/core/presentation/repo_tile.dart) zeigt mit `
 <details>
 <summary><strong>Warum kann ich eine gespeicherte README lesen, aber den Stern nicht ändern?</strong></summary>
 
-Bei einem erkannten Verbindungsausfall kennzeichnet [Fresh.no](lib/core/domain/fresh.dart) die lokale Kopie als möglicherweise veraltet. Die Detailseite deaktiviert dann den Stern. Sie stellt keine Änderung für einen späteren Versand zurück.
+Bei einem erkannten Verbindungsausfall kennzeichnet [Fresh.no](lib/core/domain/fresh.dart) die lokale Kopie als möglicherweise veraltet. Die Detailseite deaktiviert dann den Stern. Offline-Änderungen werden auch nicht für später vorgemerkt.
 
 </details>
 
@@ -242,6 +254,8 @@ Mit dem Absenden wechselt die App zur [Ergebnisseite](lib/github/repos/searched_
 | `notModified` | Lokale Seite als aktuell zurückgeben | Leere Seite mit `isFresh: false` |
 | `noConnection` | Lokale Seite lesen und weitere Seiten anhand der gespeicherten Anzahl bestimmen | Leere Seite ohne weitere Seiten |
 
+Die Tabelle setzt voraus, dass der Dienst die jeweilige Variante zurückgibt. Ob Dio eine 304-Antwort bis zu diesem Zweig durchreicht, muss ein Integrationstest zeigen.
+
 Die Suche speichert HTTP-Header, aber keine Trefferseiten. Deshalb kann eine leere Rückgabe auch bedeuten, dass der Server keine neuen Daten gesendet hat. Ein Test sollte diesen Fall von einer erfolgreichen Suche mit null Treffern unterscheiden.
 
 ### README und Sternstatus
@@ -349,6 +363,76 @@ orElse: () => Fresh.no([], isNextPageAvailable: false),
 ```
 
 Im ersten Beispiel entscheidet `page < maxPage` über das Nachladen. Im zweiten beendet `false` die Suche nach Folgeseiten. Für einen Test reichen vorbereitete Antworten der Dienste. Ein echtes GitHub-Konto ist dafür entbehrlich.
+
+### Projektverlauf
+
+Der [erste Commit](https://github.com/jonasermert/RepoViewer/commit/152c8ee1a6659080e58f540884a11023d3e307f4) stammt vom 26. Mai 2023. Das Diagramm zeigt vier Tage mit fachlichen Änderungen im August. Jeder Balken steht für einen Kalendertag mit Commits. Die tatsächliche Arbeitszeit lässt sich daraus nicht ableiten.
+
+```mermaid
+gantt
+    title Entwicklung im August 2023
+    dateFormat YYYY-MM-DD
+    axisFormat %d.%m.
+    section Flutter
+    Anmeldestatus :a1, 2023-08-06, 1d
+    Start und Routing :a2, 2023-08-07, 1d
+    Anmeldung und WebView :a3, 2023-08-08, 1d
+    GitHub-Modelle und Dienste :a4, 2023-08-09, 1d
+```
+
+| Datum | Ausgewählte Änderungen |
+|---|---|
+| 06.08.2023 | [Abmeldung bei fehlendem Netz](https://github.com/jonasermert/RepoViewer/commit/c0e8337df6e489154314d0da1f6754a052ac8e20) und [Auth-Provider](https://github.com/jonasermert/RepoViewer/commit/385314dd2d0b17b77f1444f2b8b026e31366d3c6) |
+| 07.08.2023 | [AutoRoute](https://github.com/jonasermert/RepoViewer/commit/b6b920c6054fabd0292494f7ab6e61a1c70389f4) und [Splash-Seite](https://github.com/jonasermert/RepoViewer/commit/13aab514825d07eb573768e515c9c778a23112e9) |
+| 08.08.2023 | [Anmeldeoberfläche](https://github.com/jonasermert/RepoViewer/commit/b7a4c0720af65191b8982a663e8250f7f747a0cf) und [WebView](https://github.com/jonasermert/RepoViewer/commit/df929c25045e2e69bece4f46a5e2e4bdcabb414f) |
+| 09.08.2023 | [OAuth-Rückleitung](https://github.com/jonasermert/RepoViewer/commit/0616ec3c5da15cff4f01479904024a617d575be6), [GitHub-Modelle](https://github.com/jonasermert/RepoViewer/commit/b0b15edf4733f30cd6ba370f810c461deeff7d87) und [Stand des Kursprojekts](https://github.com/jonasermert/RepoViewer/commit/67abe008d02bd2b717a5ee284224fa8109ce649a) |
+| 18.01.2024 | [Dart-Workflow hinzugefügt](https://github.com/jonasermert/RepoViewer/commit/d41ee065145558fdc3eb887cca428bd7b7e4b88d) |
+| 17.11.2026 | [PR #1](https://github.com/jonasermert/RepoViewer/pull/1) dokumentiert den unvollständigen Projektstand. |
+
+### Testfälle und Ergebnisse
+
+**Statische Prüfung am [Quellstand `fe1fb35`](https://github.com/jonasermert/RepoViewer/commit/fe1fb3531c34a322cf4ae8f9764a71ef80f2f4f6).** Die folgenden Befunde lassen sich in den verlinkten Dateien nachvollziehen. Es liegen hier keine erfolgreichen Flutter-Testläufe oder Gerätemessungen vor.
+
+| ID | Prüfung | Befund |
+|---|---|---|
+| Q-01 | [Einstieg](lib/main.dart) mit der [Widget-Klasse](lib/core/presentation/app_widget.dart) vergleichen | `AppWidget` und `AppWiget` stimmen nicht überein. |
+| Q-02 | [Router](lib/core/presentation/routes/app_router.dart) und [Favoritenseite](lib/github/repos/starred_repos/presentation/starred_repos_page.dart) vergleichen | Die Klassennamen weichen ab. Die Seite enthält nur die Abmeldung. |
+| Q-03 | [Widget-Test](test/widget_test.dart) lesen | Der Zählertest erwartet `MyApp` und eine Plus-Schaltfläche. Er prüft keinen RepoViewer-Ablauf. |
+| Q-04 | [Dart-Workflow](.github/workflows/dart.yml) und [Paketdatei](pubspec.yaml) vergleichen | Der Workflow installiert Dart und ruft `dart pub get`, `dart analyze` und `dart test` auf. Das Projekt benötigt das Flutter SDK. |
+
+#### Offene Tests nach der Reparatur
+
+Die folgenden Fälle sind Vorschläge für neue Tests. Als Ausgangspunkt eignen sich vorbereitete Dienstantworten und eine leere Testdatenbank.
+
+| ID | Vorbereitung und Aktion | Erwartung oder Prüfziel |
+|---|---|---|
+| UT-01 | Elf verschiedene Suchbegriffe speichern, dann den dritten erneut wählen | Zehn eindeutige Einträge, der dritte steht oben, der erste ist entfernt. |
+| UT-02 | Ohne alte Header Seite 1 mit 15 Einträgen und Verweis auf Seite 2 liefern | Das Nachladen bleibt möglich. Der aktuelle Zugriff auf `previousHeaders` gefährdet dieses Ergebnis. |
+| UT-03 | Für Favoriten und Suche jeweils `notModified` simulieren | Die Favoriten verwenden ihre lokale Seite. Die Suche liefert im aktuellen Code eine leere, als veraltet markierte Seite. |
+| UT-04 | 51 verschiedene Details mit unterscheidbaren Nutzungszeiten speichern | 50 verbleiben. Der älteste Eintrag und sein README-Header fehlen. |
+| UI-01 | Eine gespeicherte README offline öffnen, danach ein unbekanntes Repository | Erst erscheinen Text und deaktivierter Stern, danach ein Hinweis auf fehlende Details. |
+| UI-02 | Einen Stern setzen und einen API-Fehler simulieren | Das Symbol wechselt sofort und kehrt nach dem Fehler zum vorigen Zustand zurück. |
+| MA-01 | Mit einem Testkonto einen Stern erfolgreich setzen und zurückgehen | Die erste Favoritenseite wird neu angefordert. Den Ausgangszustand anschließend wiederherstellen. |
+
+### Lokal prüfen
+
+Nach Korrektur der [Build-Hürden](#bekannte-build-hürden) und Ersatz des Zählertests kannst du die Schritte im Projektverzeichnis einzeln ausführen. Für die letzten beiden Befehle brauchst du eine eingerichtete Zielplattform.
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter devices
+flutter run
+```
+
+Bei mehreren Geräten wählst du mit `flutter run -d <device-id>` das Ziel aus. Prüfe auf dem Gerät insbesondere die OAuth-Rückleitung, das HTML der README und das Zurücksetzen des Sterns bei Verbindungsverlust.
+
+### Herkunft und Lizenz
+
+RepoViewer entstand im [Flutter Bootcamp von Reso Coder](https://resocoder.com/). Im Repository ist keine eigene Lizenzdatei hinterlegt.
+
+[App-Einstieg](lib/main.dart) · [Routing](lib/core/presentation/routes/app_router.dart) · [Datenzugriff](lib/github/core/shared/providers.dart) · [Widget-Test](test/widget_test.dart)
 
 [Zurück zum Inhaltsverzeichnis](#inhaltsverzeichnis) · [English](#english)
 
@@ -526,6 +610,8 @@ Submitting opens the [results screen](lib/github/repos/searched_repos/presentati
 | `notModified` | Return the local page as current | Empty page with `isFresh: false` |
 | `noConnection` | Read the local page and use the stored count to check for more pages | Empty page with no further pages |
 
+The table assumes the service returns the indicated variant. An integration test still needs to confirm whether Dio passes a 304 response through to that branch.
+
 Search stores HTTP headers but no result pages. An empty response can therefore mean that the server sent no new data. A test should distinguish this case from a successful search with zero matches.
 
 ### README and star status
@@ -634,8 +720,74 @@ orElse: () => Fresh.no([], isNextPageAvailable: false),
 
 In the first example, `page < maxPage` decides whether to fetch another page. In the second, `false` stops pagination. Tests can supply both responses through fake services without a GitHub account.
 
-## Project context and license
+### Project history
 
-This repository records coursework from the [Reso Coder Academy](https://resocoder.com/). It contains no LICENSE file, so this README does not assign an open-source license.
+The [initial commit](https://github.com/jonasermert/RepoViewer/commit/152c8ee1a6659080e58f540884a11023d3e307f4) dates to 26 May 2023. The chart highlights four days of feature work in August. Each bar marks a calendar day with commits. It does not measure time spent coding.
+
+```mermaid
+gantt
+    title Development in August 2023
+    dateFormat YYYY-MM-DD
+    axisFormat %d.%m.
+    section Flutter
+    Auth state :a1, 2023-08-06, 1d
+    Startup and routing :a2, 2023-08-07, 1d
+    Sign-in and WebView :a3, 2023-08-08, 1d
+    GitHub models and services :a4, 2023-08-09, 1d
+```
+
+| Date | Selected changes |
+|---|---|
+| 6 Aug 2023 | [Offline sign-out](https://github.com/jonasermert/RepoViewer/commit/c0e8337df6e489154314d0da1f6754a052ac8e20) and [auth providers](https://github.com/jonasermert/RepoViewer/commit/385314dd2d0b17b77f1444f2b8b026e31366d3c6) |
+| 7 Aug 2023 | [AutoRoute](https://github.com/jonasermert/RepoViewer/commit/b6b920c6054fabd0292494f7ab6e61a1c70389f4) and [splash screen](https://github.com/jonasermert/RepoViewer/commit/13aab514825d07eb573768e515c9c778a23112e9) |
+| 8 Aug 2023 | [Sign-in interface](https://github.com/jonasermert/RepoViewer/commit/b7a4c0720af65191b8982a663e8250f7f747a0cf) and [WebView](https://github.com/jonasermert/RepoViewer/commit/df929c25045e2e69bece4f46a5e2e4bdcabb414f) |
+| 9 Aug 2023 | [OAuth redirect](https://github.com/jonasermert/RepoViewer/commit/0616ec3c5da15cff4f01479904024a617d575be6), [GitHub models](https://github.com/jonasermert/RepoViewer/commit/b0b15edf4733f30cd6ba370f810c461deeff7d87) and [course project snapshot](https://github.com/jonasermert/RepoViewer/commit/67abe008d02bd2b717a5ee284224fa8109ce649a) |
+| 18 Jan 2024 | [Dart workflow added](https://github.com/jonasermert/RepoViewer/commit/d41ee065145558fdc3eb887cca428bd7b7e4b88d) |
+| 17 Nov 2026 | [PR #1](https://github.com/jonasermert/RepoViewer/pull/1) records the incomplete state of the project. |
+
+### Test cases and results
+
+**Static review of [revision `fe1fb35`](https://github.com/jonasermert/RepoViewer/commit/fe1fb3531c34a322cf4ae8f9764a71ef80f2f4f6).** You can reproduce these findings in the linked files. There are no successful Flutter test runs or device measurements to report here.
+
+| ID | Check | Finding |
+|---|---|---|
+| Q-01 | Compare the [entry point](lib/main.dart) and [widget class](lib/core/presentation/app_widget.dart) | `AppWidget` and `AppWiget` differ. |
+| Q-02 | Compare the [router](lib/core/presentation/routes/app_router.dart) and [starred screen](lib/github/repos/starred_repos/presentation/starred_repos_page.dart) | Class names differ. The screen only offers sign-out. |
+| Q-03 | Read the [widget test](test/widget_test.dart) | The counter test expects `MyApp` and a plus button. It exercises no RepoViewer flow. |
+| Q-04 | Compare the [Dart workflow](.github/workflows/dart.yml) and [manifest](pubspec.yaml) | The workflow installs Dart and runs `dart pub get`, `dart analyze` and `dart test`. The project requires the Flutter SDK. |
+
+#### Pending tests after repair
+
+These are proposed tests. Start with prepared service responses and an empty test database.
+
+| ID | Setup and action | Expected result or check |
+|---|---|---|
+| UT-01 | Store eleven distinct queries, then select the third again | Ten unique terms remain, the third is first and the oldest is gone. |
+| UT-02 | With no prior headers, return 15 entries on page one and a link to page two | Pagination stays enabled. The current use of `previousHeaders` puts this at risk. |
+| UT-03 | Simulate `notModified` for both starred repositories and search | Starred entries come from local storage. The current search code returns an empty page marked stale. |
+| UT-04 | Save 51 different details with distinct access times | Fifty remain. The oldest entry and its README header are gone. |
+| UI-01 | Open a stored README offline, then one with no local record | First the text appears with a disabled star, then the empty state appears. |
+| UI-02 | Star a repository and simulate an API failure | The icon changes immediately and reverts after the error. |
+| MA-01 | Successfully star a repository with a test account and go back | The first starred page is requested again. Restore the original state afterwards. |
+
+### Run local checks
+
+After addressing the [build blockers](#known-build-blockers) and replacing the counter test, run each command from the project root. The final two commands require a configured target platform.
+
+```sh
+flutter pub get
+flutter analyze
+flutter test
+flutter devices
+flutter run
+```
+
+If several devices are available, select one with `flutter run -d <device-id>`. On the device, check the OAuth redirect, README HTML and star rollback on connection loss.
+
+### Credits and license
+
+RepoViewer started as coursework in the [Reso Coder Flutter Bootcamp](https://resocoder.com/). The repository contains no separate license file.
+
+[Entry point](lib/main.dart) · [Routing](lib/core/presentation/routes/app_router.dart) · [Data access](lib/github/core/shared/providers.dart) · [Widget test](test/widget_test.dart)
 
 [Back to contents](#inhaltsverzeichnis) · [Deutsch](#deutsch)
