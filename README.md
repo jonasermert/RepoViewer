@@ -2,9 +2,9 @@
 
 ## Inhaltsverzeichnis
 
-**[Deutsch](#deutsch)** · [Rundgang in zwei Minuten](#rundgang-in-zwei-minuten) · [Screenshots](#screenshots-der-anmeldung)
+**[Deutsch](#deutsch)** · [Rundgang in zwei Minuten](#rundgang-in-zwei-minuten) · [Screenshots](#screenshots-der-anmeldung) · [Build-Hürden](#bekannte-build-hürden)
 
-**[English](#english)** · [Two-minute tour](#two-minute-tour) · [Screenshots](#sign-in-screenshots)
+**[English](#english)** · [Two-minute tour](#two-minute-tour) · [Screenshots](#sign-in-screenshots) · [Build blockers](#known-build-blockers)
 
 <details open>
 <summary><strong>Deutsch · Kapitelübersicht</strong></summary>
@@ -17,6 +17,12 @@
 2. **Oberfläche und Navigation**
    - [Screenshots der Anmeldung](#screenshots-der-anmeldung)
    - [Navigationsfluss](#navigationsfluss)
+
+3. **Einrichtung und Zugang**
+   - [Lokale Einrichtung](#lokale-einrichtung)
+   - [Bekannte Build-Hürden](#bekannte-build-hürden)
+   - [GitHub OAuth einrichten](#github-oauth-einrichten)
+   - [Codegenerierung und Makefile](#codegenerierung-und-makefile)
 
 </details>
 
@@ -31,6 +37,12 @@
 2. **Interface and navigation**
    - [Sign-in screenshots](#sign-in-screenshots)
    - [Screen flow](#screen-flow)
+
+3. **Setup and access**
+   - [Local setup](#local-setup)
+   - [Known build blockers](#known-build-blockers)
+   - [GitHub OAuth setup](#github-oauth-setup)
+   - [Code generation and Makefile](#code-generation-and-makefile)
 
 </details>
 
@@ -129,6 +141,63 @@ flowchart TD
 | [`/search`](lib/github/repos/searched_repos/presentation/searched_repos_page.dart) | `searchTerm` bestimmt die erste Trefferseite. Eine weitere Suche ersetzt vorherige Suchseiten bis zur Favoritenroute. |
 | [`/detail`](lib/github/detail/presentation/repo_detail_page.dart) | `repo` liefert Titel, Avatar und vollständigen Namen. Die README wird gesondert geladen. |
 
+### Lokale Einrichtung
+
+Für die Bestandsaufnahme brauchst du Git und Flutter. Die [pubspec.yaml](pubspec.yaml) verlangt Dart `>=3.0.1 <4.0.0` und legt keine genaue Flutter-Version fest. Für einen späteren Gerätetest brauchst du die Android-Toolchain mit Emulator oder Gerät bzw. macOS mit Xcode für iOS. Die Anmeldung verwendet `dart:io` und eine mobile WebView. Die vorhandenen Plattformordner belegen keine funktionierende Web- oder Desktop-Version.
+
+```sh
+git clone https://github.com/jonasermert/RepoViewer.git
+cd RepoViewer
+flutter doctor -v
+flutter pub get
+flutter analyze
+```
+
+`flutter doctor -v` prüft die lokale Umgebung. Wenn `flutter pub get` die Pakete auflösen kann, zeigt `flutter analyze` die nächsten Baustellen im Code. Für diese Schritte brauchst du keine OAuth-Zugangsdaten.
+
+### Bekannte Build-Hürden
+
+| Reihenfolge | Befund | Nächster Schritt |
+|---|---|---|
+| 1 · Einstieg | [main.dart](lib/main.dart) nutzt `ProviderScope` ohne passenden Import. [App-Widget](lib/core/presentation/app_widget.dart) und [Favoritenseite](lib/github/repos/starred_repos/presentation/starred_repos_page.dart) enthalten Syntax- und Namensfehler. | Imports, Klassennamen, Methodenparameter und Router-Instanz angleichen. |
+| 2 · Dateipfade | [Provider](lib/github/core/shared/providers.dart) importieren `infrastructure`, viele Ordner heißen `infrastracture`. Im [Detail-Repository](lib/github/detail/infrastracture/repo_detail_repository.dart) steht `resocoder_repo_viewer`, im App-Widget `repoviwer`. | Auf den Paketnamen `repoviewer` vereinheitlichen. Beim [Credential-Speicher](lib/auth/infrastructure/credentials_storage/credentials_storage.dart) auch Singular und Plural prüfen. |
+| 3 · Pakete | Unter anderem fehlen `flutter_dotenv`, `http`, `path` und `path_provider` als direkte Abhängigkeiten. Die [Suchleiste](lib/search/presentation/search_bar.dart) verwendet `FloatingSearchBar` ohne passenden Import. | Direkte Imports mit der Paketliste vergleichen und die Suchkomponente klären. |
+| 4 · Oberfläche | [Anmeldung](lib/auth/presentation/authorization_page.dart) und [Details](lib/github/detail/presentation/repo_detail_page.dart) verwenden `WebView`. Deklariert ist `webview_flutter: ^4.2.1`. | Beide Seiten gemeinsam auf [Controller und Widget](https://pub.dev/packages/webview_flutter/versions/4.2.1) umstellen. Auch `WebView.platform` und `SurfaceAndroidWebView` prüfen. |
+| 5 · Integration | [Core-Provider](lib/core/shared/providers.dart) erzeugen `SembastDatabase()` und `Dio()`. Die Initialisierung von [Sembast](lib/core/infrastracture/sembast_database.dart) und die Registrierung des [OAuth-Interceptors](lib/auth/infrastructure/oauth2_interceptor.dart) fehlen im sichtbaren Startpfad. | Datenbank vor dem ersten Zugriff öffnen, den API-Client konfigurieren und die Liste in die Favoritenseite einbinden. |
+
+### GitHub OAuth einrichten
+
+Der [Authenticator](lib/auth/infrastructure/github_authenticator.dart) erwartet eine GitHub OAuth App. Für einen späteren Integrationstest muss in den [Entwicklereinstellungen](https://github.com/settings/developers) die **Authorization callback URL** mit `http://localhost:3000/callback` übereinstimmen. Der Code fordert `read:user` und `repo` an. Prüfe vor einem Test, welche Berechtigungen dafür nötig sind.
+
+[.env.sample](.env.sample) nennt `CLIENT_ID` und `CLIENT_SECRET`. Da [.gitignore](.gitignore) die Datei `.env` nicht ausschließt, kannst du in einem frischen Klon zuerst eine lokale Git-Regel anlegen. `git check-ignore` sollte die Regel anzeigen. `cp -n` lässt eine vorhandene Datei unangetastet.
+
+```sh
+printf '\n/.env\n' >> .git/info/exclude
+git check-ignore -v .env
+cp -n .env.sample .env
+```
+
+**Die Datei allein aktiviert die Anmeldung nicht.** Der Import von `flutter_dotenv` steht bereits im Code. Paket, Asset-Eintrag und Laden vor `runApp` fehlen. Verwende zum Nachvollziehen Platzhalter. Committe keine Zugangsdaten. Ein mit der App ausgeliefertes Secret lässt sich auf dem Gerät auslesen. Beachte vor einer Verteilung die [OAuth-Empfehlungen von GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/best-practices-for-creating-an-oauth-app).
+
+### Codegenerierung und Makefile
+
+Der [generierte Router](lib/core/presentation/routes/app_router.gr.dart) und Freezed-Dateien liegen bereits im Repository. Korrigiere zuerst die Quelldateien und prüfe die Generatorversionen. Starte die Generierung mit sauberem Arbeitsverzeichnis, da sie widersprüchliche Ausgaben löschen kann.
+
+```sh
+dart run build_runner build --delete-conflicting-outputs
+git diff --stat
+```
+
+Für fortlaufende Änderungen ersetzt `dart run build_runner watch --delete-conflicting-outputs` den einmaligen Build.
+
+| Ziel im [Makefile](Makefile) | Wirkung |
+|---|---|
+| `make run_mobile` | Ruft `flutter run` auf. |
+| `make run_unit` | Gibt einen Hinweis aus. Der Testbefehl ist auskommentiert. |
+| `make build_runner` | Bereinigt den Generatorzustand und erzeugt Dateien neu. |
+| `make get_pub` und `make upgrade` | Beide löschen über `clean` die Lockdatei. `upgrade` aktualisiert auch Hauptversionen und ruft das nicht deklarierte `flutter_launcher_icons` auf. |
+| `make build_ios_mobile` | Kann über das Ziel `commit` alle Änderungen mit `git add .` vormerken und einen interaktiven Commit starten. |
+
 [Zurück zum Inhaltsverzeichnis](#inhaltsverzeichnis) · [English](#english)
 
 ## English
@@ -226,91 +295,62 @@ flowchart TD
 | [`/search`](lib/github/repos/searched_repos/presentation/searched_repos_page.dart) | `searchTerm` selects the first page of results. A new search replaces earlier search screens back to the starred route. |
 | [`/detail`](lib/github/detail/presentation/repo_detail_page.dart) | `repo` supplies the title, avatar and full name. The README loads separately. |
 
-## Development prerequisites
+### Local setup
 
-Use the Flutter SDK with a bundled Dart SDK satisfying the declared constraint `>=3.0.1 <4.0.0` in [pubspec.yaml](pubspec.yaml). The repository does not pin a Flutter version. Dependency constraints and existing source APIs need to be reconciled before assuming compatibility with a current SDK.
-
-For mobile development, prepare an Android device/emulator and Android toolchain, or macOS with Xcode and the iOS toolchain. Platform folders exist for Android, iOS, Linux, macOS, Windows and web, but their presence does not establish working support. The authentication UI uses `dart:io` and the older mobile WebView API; web and desktop support have not been established.
-
-Check the local toolchain and fetch the declared dependencies from the project root:
+Start with Git and Flutter. The [package manifest](pubspec.yaml) requires Dart `>=3.0.1 <4.0.0` and leaves the Flutter version unpinned. For a later device test, prepare an Android toolchain and emulator or device, or macOS with Xcode for iOS. Sign-in uses `dart:io` and a mobile WebView. Web and desktop support remains unverified despite the platform directories.
 
 ```sh
 git clone https://github.com/jonasermert/RepoViewer.git
 cd RepoViewer
-flutter doctor
+flutter doctor -v
 flutter pub get
+flutter analyze
 ```
 
-## GitHub OAuth configuration
+`flutter doctor -v` checks the local toolchain. If `flutter pub get` resolves the packages, `flutter analyze` can identify source issues. These checks require no OAuth credentials.
 
-Register a GitHub OAuth App in your GitHub account's developer settings. Set its authorization callback URL to `http://localhost:3000/callback`, matching `GithubAuthenticator.redirectUrl` in [github_authenticator.dart](lib/auth/infrastructure/github_authenticator.dart). The authorization WebView intercepts this redirect in the app. The old README's `http://localhost:8080` homepage value was not the callback configured in the source.
+### Known build blockers
 
-The [.env.sample](.env.sample) file documents the expected variable names. A local configuration would look like this:
+| Order | Finding | Next step |
+|---|---|---|
+| 1 · Startup | [main.dart](lib/main.dart) uses `ProviderScope` without its import. The [app widget](lib/core/presentation/app_widget.dart) and [starred screen](lib/github/repos/starred_repos/presentation/starred_repos_page.dart) contain syntax and naming errors. | Align imports, class names, method parameters and the router instance. |
+| 2 · Paths | [Providers](lib/github/core/shared/providers.dart) import `infrastructure` while several folders use `infrastracture`. The [detail repository](lib/github/detail/infrastracture/repo_detail_repository.dart) uses `resocoder_repo_viewer` and the app widget uses `repoviwer`. | Use the package name `repoviewer` consistently. Check singular and plural forms in [credential storage](lib/auth/infrastructure/credentials_storage/credentials_storage.dart) too. |
+| 3 · Packages | Direct dependencies are missing for `flutter_dotenv`, `http`, `path` and `path_provider`, among others. The [search bar](lib/search/presentation/search_bar.dart) uses `FloatingSearchBar` without a matching import. | Compare direct imports with the manifest and resolve the search component. |
+| 4 · Interface | [Authorization](lib/auth/presentation/authorization_page.dart) and [details](lib/github/detail/presentation/repo_detail_page.dart) use `WebView`. The manifest declares `webview_flutter: ^4.2.1`. | Migrate both screens to the [controller and widget API](https://pub.dev/packages/webview_flutter/versions/4.2.1). Review `WebView.platform` and `SurfaceAndroidWebView` as well. |
+| 5 · Integration | [Core providers](lib/core/shared/providers.dart) construct `SembastDatabase()` and `Dio()`. The startup path lacks [database initialization](lib/core/infrastracture/sembast_database.dart) and [OAuth interceptor](lib/auth/infrastructure/oauth2_interceptor.dart) registration. | Open the database before first use, configure the API client and connect the starred list to its screen. |
 
-```dotenv
-CLIENT_ID=your_oauth_app_client_id
-CLIENT_SECRET=your_oauth_app_client_secret
-```
+### GitHub OAuth setup
 
-Copy the sample only as a starting point:
+The [authenticator](lib/auth/infrastructure/github_authenticator.dart) expects a GitHub OAuth App. For a future integration test, match the **Authorization callback URL** in [developer settings](https://github.com/settings/developers) to `http://localhost:3000/callback`. The code requests `read:user` and `repo`. Review which permissions the test actually needs.
+
+[.env.sample](.env.sample) names `CLIENT_ID` and `CLIENT_SECRET`. The current [.gitignore](.gitignore) leaves `.env` unprotected. In a fresh clone, add a local Git exclusion first. Check that `git check-ignore` reports the rule. `cp -n` preserves any existing file.
 
 ```sh
-cp .env.sample .env
+printf '\n/.env\n' >> .git/info/exclude
+git check-ignore -v .env
+cp -n .env.sample .env
 ```
 
-Creating this file alone does not configure the current app. The authenticator imports `flutter_dotenv`, but that package is absent from the declared dependencies, `.env` is not declared as a Flutter asset, and [main.dart](lib/main.dart) does not load dotenv before starting the app. Complete that wiring before attempting OAuth sign-in.
+**Creating the file alone will not enable sign-in.** The source imports `flutter_dotenv`, but the package declaration, Flutter asset entry and loading step before `runApp` are missing. Use placeholders for the walkthrough. Keep credentials out of Git. A secret shipped in a mobile app can be extracted from the device. Review [GitHub’s OAuth guidance](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/best-practices-for-creating-an-oauth-app) before distribution.
 
-The current [.gitignore](.gitignore) also does not exclude `.env`; add a local exclusion or an appropriate ignore rule before placing real credentials there. Do not commit credentials. A secret bundled into a distributed client cannot be treated as confidential, so review the OAuth design before distributing an app built from this learning project.
+### Code generation and Makefile
 
-## Code generation and local checks
-
-The project uses Freezed and AutoRoute generators, with generated Dart files already checked in. After changing their source models or routes, regenerate them with:
+The [generated router](lib/core/presentation/routes/app_router.gr.dart) and Freezed outputs are checked in. Fix the source files and check generator versions first. Start with a clean working tree because generation can delete conflicting outputs.
 
 ```sh
 dart run build_runner build --delete-conflicting-outputs
+git diff --stat
 ```
 
-During development, the equivalent watch command is:
+For continuous generation, use `dart run build_runner watch --delete-conflicting-outputs` in place of the one-off build.
 
-```sh
-dart run build_runner watch --delete-conflicting-outputs
-```
-
-Once the existing source and dependency issues are resolved, use Flutter's analysis, test and run commands:
-
-```sh
-flutter analyze
-flutter test
-flutter run
-```
-
-These commands are provided for the repair and development workflow; successful analysis, tests or startup are not claimed for the current snapshot.
-
-## Known limitations in the current checkout
-
-The app entry point refers to `AppWidget`, while [app_widget.dart](lib/core/presentation/app_widget.dart) declares `AppWiget` and contains syntax errors such as `asnyc`. Imports also contain inconsistent package names and paths, including `repoviwer`, `resocoder_repo_viewer` and differing `infrastructure`/`infrastracture` spellings. Several imports therefore do not match the checked-in files.
-
-The authenticator expects `credential_storage/credential_storage.dart`, while the repository contains `credentials_storage/credentials_storage.dart`. Some directly imported packages, including `flutter_dotenv`, `http`, `path` and `path_provider`, are not declared as direct dependencies.
-
-The declared `webview_flutter: ^4.2.1` dependency conflicts with older calls such as `WebView`, `WebView.platform` and `SurfaceAndroidWebView`. The repository needs an API migration or an intentional dependency alignment before those screens can build.
-
-The only checked-in test, [test/widget_test.dart](test/widget_test.dart), is the default counter example and refers to `MyApp`, which the current entry point does not define. It does not validate RepoViewer's behavior.
-
-The [Dart workflow](.github/workflows/dart.yml) installs a standalone Dart SDK and invokes `dart pub get`, `dart analyze` and `dart test`. It does not install Flutter despite this package depending on the Flutter SDK, so it is not a working Flutter validation setup as written.
-
-## Project organization
-
-[lib/auth](lib/auth) contains authentication state, OAuth integration, credential storage and sign-in UI. [lib/github](lib/github) groups shared GitHub models, repository search, starred repositories and detail views. [lib/search](lib/search) contains search history and search UI, while [lib/core](lib/core) holds shared presentation, routing, networking and database support. [lib/splash](lib/splash) contains the splash screen.
-
-Features generally separate `application`, `domain`, infrastructure and `presentation` concerns. Hooks/Riverpod provide state management, Dio handles API requests, Freezed models immutable data, AutoRoute handles navigation and Sembast provides local persistence. Existing folder spelling is retained in repository links and source references.
-
-## Makefile notes
-
-The [Makefile](Makefile) includes convenience targets, but some have broader side effects than their names suggest. `make run_mobile` wraps `flutter run`, and `make build_runner` cleans and regenerates generated code.
-
-`make run_unit` currently prints a message without running tests because its test command is commented out. Use `flutter test` directly when validating tests.
-
-`make upgrade` removes the lockfile through its clean dependency, upgrades major dependency versions and invokes icon generation even though `flutter_launcher_icons` is not declared in pubspec.yaml. `make build_ios_mobile` also invokes a commit target that stages all changes and opens an interactive commit. Use explicit Flutter commands when you need predictable setup or validation steps.
+| [Makefile](Makefile) target | Effect |
+|---|---|
+| `make run_mobile` | Calls `flutter run`. |
+| `make run_unit` | Prints a message. The test command is commented out. |
+| `make build_runner` | Cleans generator state and regenerates files. |
+| `make get_pub` and `make upgrade` | Both remove the lockfile through `clean`. The upgrade also changes major versions and invokes the undeclared `flutter_launcher_icons` package. |
+| `make build_ios_mobile` | Its `commit` prerequisite can stage all changes with `git add .` and start an interactive commit. |
 
 ## Project context and license
 
