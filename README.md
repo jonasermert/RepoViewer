@@ -24,6 +24,17 @@
    - [GitHub OAuth einrichten](#github-oauth-einrichten)
    - [Codegenerierung und Makefile](#codegenerierung-und-makefile)
 
+4. **Abläufe in der Praxis**
+   - [Favoriten seitenweise laden](#favoriten-seitenweise-laden)
+   - [Suche und Verlauf](#suche-und-verlauf)
+   - [README und Sternstatus](#readme-und-sternstatus)
+
+5. **Technische Umsetzung**
+   - [API-Schnittstellen und Endpunkte](#api-schnittstellen-und-endpunkte)
+   - [Lokale Daten und Cache](#lokale-daten-und-cache)
+   - [Architektur und UML](#architektur-und-uml)
+   - [Wichtige Codefragmente](#wichtige-codefragmente)
+
 </details>
 
 <details>
@@ -43,6 +54,17 @@
    - [Known build blockers](#known-build-blockers)
    - [GitHub OAuth setup](#github-oauth-setup)
    - [Code generation and Makefile](#code-generation-and-makefile)
+
+4. **Workflows**
+   - [Loading starred repositories](#loading-starred-repositories)
+   - [Search and history](#search-and-history)
+   - [README and star status](#readme-and-star-status)
+
+5. **Implementation**
+   - [API endpoints](#api-endpoints)
+   - [Local data and cache](#local-data-and-cache)
+   - [Architecture and UML](#architecture-and-uml)
+   - [Key code excerpts](#key-code-excerpts)
 
 </details>
 
@@ -198,6 +220,136 @@ Für fortlaufende Änderungen ersetzt `dart run build_runner watch --delete-conf
 | `make get_pub` und `make upgrade` | Beide löschen über `clean` die Lockdatei. `upgrade` aktualisiert auch Hauptversionen und ruft das nicht deklarierte `flutter_launcher_icons` auf. |
 | `make build_ios_mobile` | Kann über das Ziel `commit` alle Änderungen mit `git add .` vormerken und einen interaktiven Commit starten. |
 
+### Favoriten seitenweise laden
+
+Eine Seite umfasst [15 Repositories](lib/github/core/infrastracture/pagination_config.dart). Stell dir vor, du hast 17 Favoriten. Die erste Seite enthält die Einträge 1 bis 15. Die zweite Seite beginnt im [lokalen Speicher](lib/github/repos/starred_repos/infrastracture/starred_repos_local_service.dart) bei Index 15 und enthält noch zwei Einträge.
+
+1. Der [Notifier](lib/github/repos/core/application/paginated_repos_notifier.dart) beginnt mit Seite 1. Beim Nachladen bleiben vorhandene Zeilen sichtbar.
+2. Die [Liste](lib/github/repos/core/presentation/paginated_repos_list_view.dart) prüft beim Scrollen, ob höchstens ein Drittel der sichtbaren Höhe bis zum Ende fehlt. Bei 600 Pixeln Höhe liegt die Schwelle 200 Pixel vor dem Ende.
+3. Sobald `isNextPageAvailable` eine weitere Seite erlaubt, fordert die Liste sie an. Erst nach Erfolg erhöht der Notifier den Zähler und hängt die Ergebnisse an. Ein Fehler lässt die bisherigen Einträge stehen.
+
+**Warum könnten die letzten zwei Einträge fehlen?** Der [Remote-Service](lib/github/repos/core/infrastracture/repos_remote_service.dart) speichert bei HTTP 200 die neuen Header, liest `maxPage` aber aus `previousHeaders`. Beim ersten Abruf ohne frühere Header fällt der Wert auf 1. Damit kann `page < maxPage` bereits auf Seite 1 falsch sein, obwohl der neue Link-Header eine zweite Seite nennt.
+
+### Suche und Verlauf
+
+Tippe gedanklich `flu` in die [Suchleiste](lib/search/presentation/search_bar.dart). Der [Verlauf](lib/search/infrastracture/search_history_repository.dart) prüft `startsWith(filter)`. Bei den gespeicherten Begriffen `flutter`, `Flutter` und `myflutter` passt nur `flutter`. Großschreibung und die Position am Wortanfang zählen.
+
+Mit dem Absenden wechselt die App zur [Ergebnisseite](lib/github/repos/searched_repos/presentation/searched_repos_page.dart). Der [Suchdienst](lib/github/repos/searched_repos/infrastracture/searched_repos_remote_service.dart) sendet den Begriff als `q` und liest die Treffer aus `items`. Wählst du einen vorhandenen Vorschlag, entfernt die Verlaufstransaktion den Begriff und fügt ihn erneut ein. Die Anzeige kehrt die Reihenfolge um. So steht der Begriff wieder oben.
+
+| Antwort des Listendienstes | [Favoriten](lib/github/repos/starred_repos/infrastracture/starred_repos_repository.dart) | [Suche](lib/github/repos/searched_repos/infrastracture/searched_repos_repository.dart) |
+|---|---|---|
+| `withNewData` | Seite speichern und anzeigen | Treffer direkt anzeigen |
+| `notModified` | Lokale Seite als aktuell zurückgeben | Leere Seite mit `isFresh: false` |
+| `noConnection` | Lokale Seite lesen und weitere Seiten anhand der gespeicherten Anzahl bestimmen | Leere Seite ohne weitere Seiten |
+
+Die Suche speichert HTTP-Header, aber keine Trefferseiten. Deshalb kann eine leere Rückgabe auch bedeuten, dass der Server keine neuen Daten gesendet hat. Ein Test sollte diesen Fall von einer erfolgreichen Suche mit null Treffern unterscheiden.
+
+### README und Sternstatus
+
+Das [Detail-Repository](lib/github/detail/infrastracture/repo_detail_repository.dart) behandelt Text und persönlichen Stern getrennt. GitHub kann eine unveränderte README melden, obwohl du zwischenzeitlich im Browser einen Stern vergeben hast. Das Diagramm fasst die lokalen und entfernten Dienste unter dem Repository zusammen.
+
+```mermaid
+sequenceDiagram
+    participant UI as Detailseite
+    participant R as RepoDetailRepository
+    participant API as GitHub
+    participant DB as Sembast
+    UI->>R: getRepoDetail(fullName)
+    R->>API: GET README
+    alt 200 OK
+        API-->>R: Neuer Inhalt
+        R->>API: GET Sternstatus
+        R->>DB: upsertRepoDetail
+        R-->>UI: Fresh.yes
+    else 304 Not Modified
+        R->>DB: getRepoDetail
+        R->>API: GET Sternstatus
+        R-->>UI: Fresh.yes
+    else Keine Verbindung
+        R->>DB: getRepoDetail
+        R-->>UI: Fresh.no
+    end
+```
+
+Bei `notModified` übernimmt der Code den neuen Sternstatus in die zurückgegebene Kopie. Nur `withNewData` schreibt den kompletten Datensatz neu. Ohne Verbindung kann die gespeicherte Kopie daher noch einen älteren Sternstatus enthalten. Fehlt der Eintrag ganz, ist `entity` gleich `null` und die Seite zeigt einen Hinweis.
+
+**Stern ändern.** Der [Notifier](lib/github/detail/application/repo_detail_notifier.dart) merkt sich den bisherigen Zustand und schaltet das Symbol sofort um. Bei einem gemeldeten API-Fehler oder `null` setzt er es zurück. Bei Erfolg markiert er `hasStarredStatusChanged`. Beim Zurückgehen stößt die [Detailseite](lib/github/detail/presentation/repo_detail_page.dart) dann das Neuladen der ersten Favoritenseite an.
+
+### API-Schnittstellen und Endpunkte
+
+[GithubAuthenticator](lib/auth/infrastructure/github_authenticator.dart) öffnet `https://github.com/login/oauth/authorize` und verwendet `https://github.com/login/oauth/access_token` für den Codeaustausch. Für die folgenden Aufrufe ist `https://api.github.com` die Basis. `{owner}/{repo}` steht beispielsweise für `flutter/flutter`.
+
+| Methode und Pfad | Auswertung im Code |
+|---|---|
+| [`GET /user/starred`](lib/github/repos/starred_repos/infrastracture/starred_repos_remote_service.dart) | `page` und `per_page` bestimmen den Ausschnitt. Die Antwort ist eine Liste. |
+| [`GET /search/repositories`](lib/github/repos/searched_repos/infrastracture/searched_repos_remote_service.dart) | Zusätzlich geht `q` an GitHub. Die Liste liegt unter `items`. |
+| [`GET /repos/{owner}/{repo}/readme`](lib/github/detail/infrastracture/repo_detail_remote_service.dart) | Der Dienst sendet `If-None-Match` und liest die Antwort als Text. Die WebView erwartet HTML. Das Antwortformat muss bei der Integration überprüft werden. |
+| [`GET /user/starred/{owner}/{repo}`](lib/github/detail/infrastracture/repo_detail_remote_service.dart) | Der Code wertet 204 als markiert und 404 als unmarkiert aus. Bei erkanntem Verbindungsverlust liefert er `null`. |
+| [`PUT` oder `DELETE /user/starred/{owner}/{repo}`](lib/github/detail/infrastracture/repo_detail_remote_service.dart) | Stern setzen oder entfernen. Der Dienst erwartet 204. |
+| [`DELETE /applications/{clientId}/token`](lib/auth/infrastructure/github_authenticator.dart) | Beim Abmelden versucht die App den Token zu widerrufen. Ohne Verbindung löscht sie die lokalen Zugangsdaten. Der Widerruf auf GitHub bleibt dann unbestätigt. |
+
+### Lokale Daten und Cache
+
+[SembastDatabase](lib/core/infrastracture/sembast_database.dart) öffnet `db.sembast` im Dokumentenverzeichnis der App. Der [Zugangsdaten-Speicher](lib/auth/infrastructure/credentials_storage/secure_credentials_storage.dart) verwendet unabhängig davon `oauth_credentials` in Flutter Secure Storage.
+
+| Sembast-Store | Schlüssel | Was bleibt erhalten? |
+|---|---|---|
+| [`starredRepos`](lib/github/repos/starred_repos/infrastracture/starred_repos_local_service.dart) | Fortlaufender Index ab 0 | Repository-Daten der abgerufenen Seiten. Aus 17 gespeicherten Einträgen ergeben sich zwei lokale Seiten. |
+| [`repoDetails`](lib/github/detail/infrastracture/repo_detail_local_service.dart) | Vollständiger Name | Bis zu 50 Details. Beim Aufräumen entfernt der Dienst ältere Einträge nach letzter Nutzung und löscht die zugehörigen README-Header. |
+| [`headers`](lib/github/core/infrastracture/github_headers_cache.dart) | Vollständige Anfrage-URI | [ETag und Seiteninformationen](lib/github/core/infrastracture/github_headers.dart). Unterschiedliche Seiten oder Suchbegriffe haben eigene Schlüssel. |
+| [`searchHistory`](lib/search/infrastracture/search_history_repository.dart) | Ganzzahl | Bis zu zehn Suchbegriffe. Ein elfter neuer Begriff verdrängt den ältesten. |
+
+**Beim Kontowechsel beachten.** Der Pfad zum Abmelden leert den Zugangsdaten-Speicher. Eine Löschung der vier Sembast-Stores ist dort nicht zu sehen. Insbesondere die Favoriten sind nach Position gespeichert. Prüfe die Trennung nach Konto, bevor mehrere Personen dieselbe Installation nutzen.
+
+### Architektur und UML
+
+Die [Provider](lib/github/core/shared/providers.dart) verbinden die Detailansicht mit ihren Diensten. Das folgende Diagramm zeigt die Abhängigkeiten. Den zeitlichen Ablauf findest du unter [README und Sternstatus](#readme-und-sternstatus).
+
+```mermaid
+classDiagram
+    RepoDetailPage --> RepoDetailNotifier
+    RepoDetailNotifier --> RepoDetailRepository
+    RepoDetailRepository --> RepoDetailRemoteService
+    RepoDetailRepository --> RepoDetailLocalService
+    RepoDetailRemoteService --> GithubHeadersCache
+    RepoDetailLocalService --> GithubHeadersCache
+    class RepoDetailNotifier {
+        getRepoDetail(fullRepoName)
+        switchStarredStatus(repoDetail)
+    }
+    class RepoDetailRemoteService {
+        getReadmeHtml(fullRepoName)
+        getStarredStatus(fullRepoName)
+    }
+    class RepoDetailLocalService {
+        getRepoDetail(fullRepoName)
+        upsertRepoDetail(dto)
+    }
+```
+
+Der Remote-Service legt Header ab. Der lokale Dienst kennt denselben Header-Cache, weil er beim Entfernen einer README auch deren ETag löschen muss. Sonst könnte eine spätere Anfrage eine unveränderte Version melden, deren Inhalt lokal fehlt.
+
+### Wichtige Codefragmente
+
+**Wann ist eine lokale Kopie aktuell?** Im [Favoriten-Repository](lib/github/repos/starred_repos/infrastracture/starred_repos_repository.dart) bestätigt `notModified` die vorhandene Seite. `Fresh.yes` sagt hier aus, dass GitHub den Stand bestätigt hat. Die eigentlichen Zeilen kommen aus Sembast.
+
+```dart
+notModified: (maxPage) async => Fresh.yes(
+  await _localService.getPage(page).then(
+        (_) => _.toDomain(),
+      ),
+  isNextPageAvailable: page < maxPage,
+),
+```
+
+Die [Suche](lib/github/repos/searched_repos/infrastracture/searched_repos_repository.dart) verarbeitet nur `withNewData` gesondert. Alle anderen Varianten landen in dieser Zeile.
+
+```dart
+orElse: () => Fresh.no([], isNextPageAvailable: false),
+```
+
+Im ersten Beispiel entscheidet `page < maxPage` über das Nachladen. Im zweiten beendet `false` die Suche nach Folgeseiten. Für einen Test reichen vorbereitete Antworten der Dienste. Ein echtes GitHub-Konto ist dafür entbehrlich.
+
 [Zurück zum Inhaltsverzeichnis](#inhaltsverzeichnis) · [English](#english)
 
 ## English
@@ -351,6 +503,136 @@ For continuous generation, use `dart run build_runner watch --delete-conflicting
 | `make build_runner` | Cleans generator state and regenerates files. |
 | `make get_pub` and `make upgrade` | Both remove the lockfile through `clean`. The upgrade also changes major versions and invokes the undeclared `flutter_launcher_icons` package. |
 | `make build_ios_mobile` | Its `commit` prerequisite can stage all changes with `git add .` and start an interactive commit. |
+
+### Loading starred repositories
+
+Each page holds [15 repositories](lib/github/core/infrastracture/pagination_config.dart). With 17 starred projects, page one contains entries 1 through 15. Page two starts at index 15 in [local storage](lib/github/repos/starred_repos/infrastracture/starred_repos_local_service.dart) and contains the remaining two.
+
+1. The [notifier](lib/github/repos/core/application/paginated_repos_notifier.dart) starts at page 1. Existing rows stay visible as the next page loads.
+2. On scroll, the [list](lib/github/repos/core/presentation/paginated_repos_list_view.dart) checks whether the remaining distance is at most one third of the viewport height. For a 600-pixel viewport, the threshold is 200 pixels from the end.
+3. If `isNextPageAvailable` allows another page, the list requests it. On success the notifier increments its counter and appends the results. A failure preserves the earlier entries.
+
+**Where could the last two entries go?** On HTTP 200 the [remote service](lib/github/repos/core/infrastracture/repos_remote_service.dart) saves the new headers but reads `maxPage` from `previousHeaders`. Without earlier headers the value defaults to 1. The first page can therefore fail the `page < maxPage` check even when the new Link header points to page two.
+
+### Search and history
+
+Imagine typing `flu` into the [search bar](lib/search/presentation/search_bar.dart). The [history repository](lib/search/infrastracture/search_history_repository.dart) checks `startsWith(filter)`. Of three saved terms, `flutter`, `Flutter` and `myflutter`, only `flutter` matches. Case and position both matter.
+
+Submitting opens the [results screen](lib/github/repos/searched_repos/presentation/searched_repos_page.dart). The [search service](lib/github/repos/searched_repos/infrastracture/searched_repos_remote_service.dart) sends the query as `q` and reads matches from `items`. Choosing an existing suggestion removes and reinserts that term in one transaction. The display reverses the order, putting the selected term back on top.
+
+| List service response | [Starred repositories](lib/github/repos/starred_repos/infrastracture/starred_repos_repository.dart) | [Search](lib/github/repos/searched_repos/infrastracture/searched_repos_repository.dart) |
+|---|---|---|
+| `withNewData` | Store and display the page | Display matches directly |
+| `notModified` | Return the local page as current | Empty page with `isFresh: false` |
+| `noConnection` | Read the local page and use the stored count to check for more pages | Empty page with no further pages |
+
+Search stores HTTP headers but no result pages. An empty response can therefore mean that the server sent no new data. A test should distinguish this case from a successful search with zero matches.
+
+### README and star status
+
+The [detail repository](lib/github/detail/infrastracture/repo_detail_repository.dart) handles the text and your star separately. GitHub can report an unchanged README even if you have since starred the project in a browser. The diagram groups the local and remote services under the repository.
+
+```mermaid
+sequenceDiagram
+    participant UI as Detail screen
+    participant R as RepoDetailRepository
+    participant API as GitHub
+    participant DB as Sembast
+    UI->>R: getRepoDetail(fullName)
+    R->>API: GET README
+    alt 200 OK
+        API-->>R: New content
+        R->>API: GET star status
+        R->>DB: upsertRepoDetail
+        R-->>UI: Fresh.yes
+    else 304 Not Modified
+        R->>DB: getRepoDetail
+        R->>API: GET star status
+        R-->>UI: Fresh.yes
+    else No connection
+        R->>DB: getRepoDetail
+        R-->>UI: Fresh.no
+    end
+```
+
+For `notModified`, the code updates the star in the returned copy. Only `withNewData` writes the entire record back. The next offline read may therefore show an older star. If there is no record, `entity` is `null` and the screen shows an empty state.
+
+**Changing a star.** The [notifier](lib/github/detail/application/repo_detail_notifier.dart) saves the previous state and flips the icon immediately. A reported API failure or `null` restores the previous state. Success sets `hasStarredStatusChanged`. When you go back, the [detail screen](lib/github/detail/presentation/repo_detail_page.dart) then requests the first page of starred repositories again.
+
+### API endpoints
+
+[GithubAuthenticator](lib/auth/infrastructure/github_authenticator.dart) opens `https://github.com/login/oauth/authorize` and uses `https://github.com/login/oauth/access_token` for the code exchange. The following requests use `https://api.github.com` as their base. For example, `{owner}/{repo}` can stand for `flutter/flutter`.
+
+| Method and path | How the code handles it |
+|---|---|
+| [`GET /user/starred`](lib/github/repos/starred_repos/infrastracture/starred_repos_remote_service.dart) | `page` and `per_page` select a slice. The response is a list. |
+| [`GET /search/repositories`](lib/github/repos/searched_repos/infrastracture/searched_repos_remote_service.dart) | Adds `q` and reads the list from `items`. |
+| [`GET /repos/{owner}/{repo}/readme`](lib/github/detail/infrastracture/repo_detail_remote_service.dart) | Sends `If-None-Match` and reads plain text. The WebView expects HTML. Verify the response format during integration. |
+| [`GET /user/starred/{owner}/{repo}`](lib/github/detail/infrastracture/repo_detail_remote_service.dart) | Maps 204 to starred and 404 to unstarred. A detected connection loss returns `null`. |
+| [`PUT` or `DELETE /user/starred/{owner}/{repo}`](lib/github/detail/infrastracture/repo_detail_remote_service.dart) | Adds or removes a star. The service expects 204. |
+| [`DELETE /applications/{clientId}/token`](lib/auth/infrastructure/github_authenticator.dart) | Sign-out attempts to revoke the token. If offline, it clears local credentials. Revocation on GitHub remains unconfirmed. |
+
+### Local data and cache
+
+[SembastDatabase](lib/core/infrastracture/sembast_database.dart) opens `db.sembast` in the app’s documents directory. The separate [credential store](lib/auth/infrastructure/credentials_storage/secure_credentials_storage.dart) uses the key `oauth_credentials` in Flutter Secure Storage.
+
+| Sembast store | Key | What survives? |
+|---|---|---|
+| [`starredRepos`](lib/github/repos/starred_repos/infrastracture/starred_repos_local_service.dart) | Zero-based index | Repository data for fetched pages. Seventeen stored entries give two local pages. |
+| [`repoDetails`](lib/github/detail/infrastracture/repo_detail_local_service.dart) | Full name | Up to 50 records. Cleanup evicts the least recently used records and removes the corresponding README headers. |
+| [`headers`](lib/github/core/infrastracture/github_headers_cache.dart) | Full request URI | [ETag and pagination data](lib/github/core/infrastracture/github_headers.dart). Different pages and search terms have separate keys. |
+| [`searchHistory`](lib/search/infrastracture/search_history_repository.dart) | Integer | Up to ten terms. An eleventh distinct term displaces the oldest. |
+
+**Switching accounts.** Sign-out clears credential storage. The sign-out path shows no cleanup of the four Sembast stores. Starred entries in particular use positional keys. Check account separation before sharing an installation between users.
+
+### Architecture and UML
+
+The [providers](lib/github/core/shared/providers.dart) connect the detail screen to its services. The diagram shows dependencies. For the order of calls, see [README and star status](#readme-and-star-status).
+
+```mermaid
+classDiagram
+    RepoDetailPage --> RepoDetailNotifier
+    RepoDetailNotifier --> RepoDetailRepository
+    RepoDetailRepository --> RepoDetailRemoteService
+    RepoDetailRepository --> RepoDetailLocalService
+    RepoDetailRemoteService --> GithubHeadersCache
+    RepoDetailLocalService --> GithubHeadersCache
+    class RepoDetailNotifier {
+        getRepoDetail(fullRepoName)
+        switchStarredStatus(repoDetail)
+    }
+    class RepoDetailRemoteService {
+        getReadmeHtml(fullRepoName)
+        getStarredStatus(fullRepoName)
+    }
+    class RepoDetailLocalService {
+        getRepoDetail(fullRepoName)
+        upsertRepoDetail(dto)
+    }
+```
+
+The remote service saves response headers. The local service shares the header cache because evicting a README also requires deleting its ETag. Keeping that tag could produce an unchanged response for content that is no longer on the device.
+
+### Key code excerpts
+
+**When is a local copy current?** In the [starred repository](lib/github/repos/starred_repos/infrastracture/starred_repos_repository.dart), `notModified` confirms the existing page. Here `Fresh.yes` means GitHub has validated the data. The rows themselves come from Sembast.
+
+```dart
+notModified: (maxPage) async => Fresh.yes(
+  await _localService.getPage(page).then(
+        (_) => _.toDomain(),
+      ),
+  isNextPageAvailable: page < maxPage,
+),
+```
+
+The [search repository](lib/github/repos/searched_repos/infrastracture/searched_repos_repository.dart) only handles `withNewData` explicitly. Every other variant reaches this line.
+
+```dart
+orElse: () => Fresh.no([], isNextPageAvailable: false),
+```
+
+In the first example, `page < maxPage` decides whether to fetch another page. In the second, `false` stops pagination. Tests can supply both responses through fake services without a GitHub account.
 
 ## Project context and license
 
